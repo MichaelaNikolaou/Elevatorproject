@@ -25,7 +25,7 @@ public class ElevatorStatus {
 
     //Getters
     public String getId() {
-        return Id;
+        return id;
     }
     
     public String getUrl() {
@@ -109,10 +109,4 @@ public class ElevatorStatus {
         + " requests " + activeRequests
         + " next stop floor: " + nextStop;
     }
-
-
-
-
-    
-
 }
