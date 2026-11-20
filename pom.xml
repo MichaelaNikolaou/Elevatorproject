@@ -10,6 +10,7 @@
     <packaging>pom</packaging>
     <modules>
     <module>central-controller</module>
+     <module>user-interface</module>
     </modules>
 
     <properties>
