@@ -1,6 +1,6 @@
 package gr.aueb.elevators.central.service;
 
-import java.io.ObjectInputFilter.Config;
+import gr.aueb.elevators.central.model.Config;
 
 import gr.aueb.elevators.central.model.ElevatorStatus;
 import gr.aueb.elevators.central.model.TripRequest;
@@ -30,9 +30,9 @@ public class CentralService {
             throw new IllegalArgumentException("Request is missing");
         }
 
-        int from = request.from;
-        int to = request.to;
-        int floors = config.floors;
+        int from = request.from();
+        int to = request.to();
+        int floors = config.floors();
 
         //exceptions 
         if (from >= floors || to >= floors) {
@@ -46,7 +46,7 @@ public class CentralService {
 
     public String chooseElevator(TripRequest request) {
 
-        int from = request.from;
+        int from = request.from();
         
         ElevatorStatus[] elevators = registry.getAll();
         String nearest = null;  //letter of the nearest elevator
@@ -127,3 +127,5 @@ public class CentralService {
 
         
 }
+
+
