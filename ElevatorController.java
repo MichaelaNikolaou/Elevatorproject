@@ -1,14 +1,14 @@
 
 public class ElevatorController {
 
-    private final ElevatorConfig config; // orofos, xoritikotita
+    private final Config config; // orofos, xoritikotita
     private final ElevatorStatus status; // kateuthinsi
     private Integer pendingDestination; // telikos proorismos
     private boolean boardingPending;  // orifos epivivasis
     
 
 //constructor 
-    public ElevatorController(ElevatorConfig config, int initialFloor) {
+    public ElevatorController(Config config, int initialFloor) {
         if (config == null) {
             throw new IllegalArgumentException("Config must not be null");
         }
@@ -17,24 +17,20 @@ public class ElevatorController {
         }
 
         this.config = config;
-        this.status = new ElevatorStatus(
-                config.id(),
-                config.url(),
-                initialFloor,
-                config.capacity()
-        );
+        this.status = new ElevatorStatus();
+
         this.status.setDirection(Direction.IDLE);
         this.status.setElevatorState(ElevatorState.IDLE);
         this.status.setLoad(0);
         this.status.setActiveRequests(0);
         this.status.setNextStop(-1);
-    }
+    } 
 
     public ElevatorStatus getStatus() {
         return status;
     }
 
-    public ElevatorConfig getConfig() {
+    public Config getConfig() {
         return config;
     }
 
