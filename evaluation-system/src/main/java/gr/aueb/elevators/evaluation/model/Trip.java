@@ -49,6 +49,14 @@ public class Trip {
         return arrivalTime != -1;
     }
 
+    /** πόσο περίμενε μέχρι να έρθει ο ανελκυστήρας (ms), ή -1 αν δεν ήρθε ακόμα. */
+    public long waitTime() {
+        if (pickupTime == -1) {
+            return -1;
+        }
+        return pickupTime - requestTime;
+    }
+
     /** Πόσο κράτησε η διαδρομή μέσα στον ανελκυστήρα(ms), ή -1 αν δεν τελέιωσε. */
     public long travelTime() {
         if (pickupTime == -1 || arrivalTime == -1) {
