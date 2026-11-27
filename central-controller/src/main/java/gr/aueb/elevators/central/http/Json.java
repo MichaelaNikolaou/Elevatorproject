@@ -1,6 +1,7 @@
 package gr.aueb.elevators.central.http;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import gr.aueb.elevators.central.model.Config;
 import gr.aueb.elevators.central.model.ElevatorStatus;
@@ -19,6 +20,11 @@ public class Json {
     // Text -> TripRequest, e.g. {"from":0,"to":5}
     public TripRequest parseTripRequest(String text) {
         try {
+            // Read the text as a tree first, to check that both fields exist.
+            JsonNode node = mapper.readTree(text);
+            if (!node.has("from") || !node.has("to")) {
+                throw new IllegalArgumentException("from and to are required");
+            }
             return mapper.readValue(text, TripRequest.class);
         } catch (Exception e) {
             throw new IllegalArgumentException("invalid request");
@@ -61,3 +67,4 @@ public class Json {
         }
     }
 }
+
