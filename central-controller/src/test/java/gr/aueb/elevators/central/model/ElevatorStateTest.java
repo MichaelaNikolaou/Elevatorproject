@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 // Κλάση test για το ElevatorState
 public class ElevatorStateTest {
 
-    // Τεστ 1: το enum έχει ακριβώς 5 καταστάσεις
+ // Τεστ 1: το enum έχει ακριβώς 5 καταστάσεις
     @Test
     public void hasFiveStates() {
         // values() επιστρέφει πίνακα με όλες τις τιμές του enum
