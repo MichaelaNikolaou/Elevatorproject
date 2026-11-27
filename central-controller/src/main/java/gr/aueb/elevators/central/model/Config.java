@@ -27,4 +27,6 @@ public record Config(int elevators, int floors, String strategy) {
     public boolean hasFloor(int floor) {
         return floor >= 0 && floor < floors;
     }
+
+    
 }
