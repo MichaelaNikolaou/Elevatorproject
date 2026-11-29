@@ -43,6 +43,31 @@ class JsonTest {
         assertEquals("{\"elevators\":5,\"floors\":30,\"strategy\":\"nearest\"}", text);
     }
 
+    // ---------- Config update (PUT /config) ----------
+
+    @Test
+    void updateChangesOnlyTheGivenField() {
+        Config current = Config.defaults();
+
+        Config updated = json.parseConfigUpdate("{\"floors\":50}", current);
+
+        assertEquals(50, updated.floors());
+        assertEquals(5, updated.elevators());
+        assertEquals("nearest", updated.strategy());
+    }
+
+    @Test
+    void rejectsUpdateOutsideTheLimits() {
+        assertThrows(IllegalArgumentException.class,
+                () -> json.parseConfigUpdate("{\"floors\":500}", Config.defaults()));
+    }
+
+    @Test
+    void rejectsUpdateThatIsNotAnObject() {
+        assertThrows(IllegalArgumentException.class,
+                () -> json.parseConfigUpdate("5", Config.defaults()));
+    }
+
     // ---------- TripRequest ----------
 
     @Test
@@ -70,7 +95,7 @@ class JsonTest {
     @Test
     void parsesAnElevatorStatus() {
         ElevatorStatus status = json.parseStatus(
-                "{\"id\":\"A\",\"url\":\"http://localhost:9000\",\"floor\":3,\"capacity\":8}");
+                "{\"id\":\"A\",\"url\":\"http://localhost:9001\",\"floor\":3,\"capacity\":8}");
 
         assertEquals("A", status.getId());
         assertEquals(3, status.getFloor());
@@ -80,18 +105,32 @@ class JsonTest {
     void ignoresFieldsItDoesNotKnow() {
         // The extra field "color" must not break the parsing.
         ElevatorStatus status = json.parseStatus(
-                "{\"id\":\"B\",\"url\":\"http://localhost:9001\",\"floor\":1,\"capacity\":8,\"color\":\"red\"}");
+                "{\"id\":\"B\",\"url\":\"http://localhost:9002\",\"floor\":1,\"capacity\":8,\"color\":\"red\"}");
 
         assertEquals("B", status.getId());
     }
 
     @Test
     void writesElevatorsAsJson() {
-        ElevatorStatus a = new ElevatorStatus("A", "http://localhost:9000", 0, 8);
-        String text = json.elevatorsToJson(new ElevatorStatus[] { a });
+        ElevatorStatus a = new ElevatorStatus("A", "http://localhost:9001", 0, 8);
+        ElevatorStatus b = new ElevatorStatus("B", "http://localhost:9002", 5, 8);
 
-        assertTrue(text.startsWith("["));
+        String text = json.elevatorsToJson(
+                new ElevatorStatus[] { a, b },
+                new boolean[] { true, false });
+
+        assertTrue(text.startsWith("{\"elevators\":["));
         assertTrue(text.contains("\"id\":\"A\""));
+        assertTrue(text.contains("\"alive\":true"));
+        assertTrue(text.contains("\"alive\":false"));
+    }
+
+    @Test
+    void rejectsElevatorsAndAliveOfDifferentSize() {
+        ElevatorStatus a = new ElevatorStatus("A", "http://localhost:9001", 0, 8);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> json.elevatorsToJson(new ElevatorStatus[] { a }, new boolean[] {}));
     }
 }
 

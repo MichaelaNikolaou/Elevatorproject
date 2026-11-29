@@ -109,6 +109,11 @@ public class CentralService {
         return registry.getAll();
     }
 
+    // tells if the elevator with this id sent a status recently
+    public boolean isAlive(String id) {
+        return registry.isAlive(id);
+    }
+
     //returns new config
     public void setConfig(Config newConfig) {
         if (newConfig == null) {
