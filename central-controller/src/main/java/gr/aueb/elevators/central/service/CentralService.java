@@ -1,13 +1,14 @@
 package gr.aueb.elevators.central.service;
 
+import gr.aueb.elevators.central.client.ElevatorClient;
+import gr.aueb.elevators.central.dispatch.NearestDispatcher;
 import gr.aueb.elevators.central.model.Config;
-
 import gr.aueb.elevators.central.model.ElevatorStatus;
 import gr.aueb.elevators.central.model.TripRequest;
 import gr.aueb.elevators.central.registry.ElevatorRegistry;
 
 //it validates passenger requests
-//choice of the best elevator
+//choice of the best elevator and send its command
 //it receives each elevator status
 //manages configurations from class Config
 
@@ -15,12 +16,16 @@ public class CentralService {
     
     private ElevatorRegistry registry;
     private Config config;
+    private NearestDispatcher dispatcher;  
+    private ElevatorClient client;    
     private int nextRequestID = 1; //first request from client no1
 
     //constructor 
-    public CentralService(ElevatorRegistry registry, Config config) {
+    public CentralService(ElevatorRegistry registry, Config config, ElevatorClient client) {
         this.registry = registry;
         this.config = config;
+        this.client = client;
+        this.dispatcher = new NearestDispatcher();
     }
 
     //checks client's request and returns number of requestId
@@ -44,42 +49,45 @@ public class CentralService {
         return requestId;
     }
 
-    public String chooseElevator(TripRequest request) {
+    //chooses the nearest elevator and
+    //if it does not answers ok it tries the next elevator
+    public String assignElevator(TripRequest request, int requestId) {
 
-        int from = request.from();
-        
-        ElevatorStatus[] elevators = registry.getAll();
-        String nearest = null;  //letter of the nearest elevator
-        
-        int bestDistance = 400; //random int >maxFloors
+        //only the elevators that are alive
+        ElevatorStatus[] candidates = registry.getAlive();
+
+        while (true) {
+            ElevatorStatus nearest = dispatcher.choose(request, candidates);
+
+            //no elevator left
+            if (nearest == null) {
+                throw new IllegalStateException("No elevator is available");
+            }
+
+            //send the command; true means the elevator answered "OK"
+            boolean accepted = client.send(nearest, requestId, request.from(), request.to());
+
+            if (accepted) {
+                return nearest.getId();
+            }
+
+            //it did not accept: remove it and try the next one
+            candidates = without(candidates, nearest);
+        }
+    }
+
+    //returns a new table with all the elevators except the one we give
+    private ElevatorStatus[] without(ElevatorStatus[] elevators, ElevatorStatus removed) {
+        ElevatorStatus[] result = new ElevatorStatus[elevators.length - 1];
+        int next = 0;
 
         for (int i = 0; i < elevators.length; i++) {
-            
-            ElevatorStatus e = elevators[i];
-
-            if (e == null) {
-             continue;
-            }
-        
-            //check if the elevator works and has free space
-            boolean works = registry.isAlive(e.getId());
-            boolean hasSpace = e.getLoad() < e.getCapacity();
-
-            if(works && hasSpace) {
-             int distance = Math.abs(e.getFloor() - from);
-
-               if(distance < bestDistance) {
-                bestDistance = distance;
-                nearest = e.getId();
-                }
+            if (elevators[i] != removed) {
+                result[next] = elevators[i];
+                next = next + 1;
             }
         }
-
-        if(nearest == null) {
-            throw new IllegalStateException("No elevator is available");
-        }
-
-        return nearest;
+        return result;
     }
     
     //saves the state of an elevator 

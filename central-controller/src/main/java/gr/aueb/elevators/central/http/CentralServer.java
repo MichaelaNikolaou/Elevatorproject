@@ -70,7 +70,7 @@ public class CentralServer implements HttpHandler {
      private void newRequest(HttpExchange exchange) throws IOException {
         TripRequest trip = json.parseTripRequest(readBody(exchange));
         int requestId = service.submitRequest(trip);
-        String elevator = service.chooseElevator(trip);
+        String elevator = service.assignElevator(trip, requestId);
 
         String answer = "{\"requestId\":" + requestId
                 + ",\"elevator\":\"" + elevator + "\""
