@@ -88,7 +88,7 @@ public class CentralServer implements HttpHandler {
     //αλλάζει τις ρυθμίσεις ενός ανελκυστήρα
     // PUT /config
     private void changeConfig(HttpExchange exchange) throws IOException {
-        Config config = json.parseConfig(readBody(exchange));
+        Config config = json.parseConfigUpdate(readBody(exchange), service.getConfig());
         service.setConfig(config);
         send(exchange, 200, json.configToJson(config));
     }
@@ -96,8 +96,15 @@ public class CentralServer implements HttpHandler {
     //επιστρέφει την κατάσταση όλων των ανελκυστήρων μαζί 
     // GET /elevators
     private void getElevators(HttpExchange exchange) throws IOException {
-        ElevatorStatus[] elevators = service.getElevators();
-        send(exchange, 200, "{\"elevators\":" + json.elevatorsToJson(elevators) + "}");
+              ElevatorStatus[] elevators = service.getElevators();
+
+        // Tell for each elevator if it is working.
+        boolean[] alive = new boolean[elevators.length];
+        for (int i = 0; i < elevators.length; i++) {
+            alive[i] = service.isAlive(elevators[i].getId());
+        }
+
+        send(exchange, 200, json.elevatorsToJson(elevators, alive));
     }
 
     //ένας ανελκυστήρας στέλνει την κατάστασή του
