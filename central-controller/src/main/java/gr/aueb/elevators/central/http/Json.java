@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import gr.aueb.elevators.central.model.Config;
 import gr.aueb.elevators.central.model.ElevatorStatus;
 import gr.aueb.elevators.central.model.TripRequest;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 public class Json {
 
@@ -48,7 +50,35 @@ public class Json {
             throw new IllegalArgumentException("invalid config");
         }
     }
+        // Text -> new Config for PUT /config. Only the fields that are in the text change,
+    // the others keep the value they have in "current". e.g. {"floors":50}
+    public Config parseConfigUpdate(String text, Config current) {
+        try {
+            JsonNode node = mapper.readTree(text);
+            if (!node.isObject()) {
+                throw new IllegalArgumentException("config must be an object");
+            }
 
+            int elevators = current.elevators();
+            int floors = current.floors();
+            String strategy = current.strategy();
+
+            if (node.has("elevators")) {
+                elevators = node.get("elevators").asInt();
+            }
+            if (node.has("floors")) {
+                floors = node.get("floors").asInt();
+            }
+            if (node.has("strategy")) {
+                strategy = node.get("strategy").asText();
+            }
+
+            // The Config constructor checks the limits.
+            return new Config(elevators, floors, strategy);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("invalid config");
+        }
+    }
     // Config -> text
     public String configToJson(Config config) {
         try {
@@ -57,14 +87,27 @@ public class Json {
             throw new IllegalArgumentException("cannot write config");
         }
     }
-
-    // Array of elevators -> text, for GET /elevators
-    public String elevatorsToJson(ElevatorStatus[] elevators) {
+    // Elevators -> text for GET /elevators, e.g. {"elevators":[{"id":"A",...,"alive":true}]}
+    // alive[i] tells if elevators[i] is working.
+    public String elevatorsToJson(ElevatorStatus[] elevators, boolean[] alive) {
         try {
-            return mapper.writeValueAsString(elevators);
+            if (elevators.length != alive.length) {
+                throw new IllegalArgumentException("sizes do not match");
+            }
+
+            ObjectNode root = mapper.createObjectNode();
+            ArrayNode list = root.putArray("elevators");
+
+            for (int i = 0; i < elevators.length; i++) {
+                // Turn the elevator into a JSON object, then add the alive field to it.
+                ObjectNode node = mapper.valueToTree(elevators[i]);
+                node.put("alive", alive[i]);
+                list.add(node);
+            }
+
+            return mapper.writeValueAsString(root);
         } catch (Exception e) {
             throw new IllegalArgumentException("cannot write elevators");
         }
     }
 }
-
