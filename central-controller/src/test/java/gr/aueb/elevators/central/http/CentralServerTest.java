@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,9 +13,13 @@ import java.net.http.HttpResponse;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import gr.aueb.elevators.central.client.ElevatorClient;
 import gr.aueb.elevators.central.model.Config;
 import gr.aueb.elevators.central.registry.ElevatorRegistry;
 import gr.aueb.elevators.central.service.CentralService;
+
+import com.sun.net.httpserver.HttpServer;
+
 
 // Κλάση test για την CentralServer.
 // Ξεκινάει τον πραγματικό server και του στέλνει πραγματικά μηνύματα HTTP.
@@ -30,12 +35,20 @@ public class CentralServerTest {
     @BeforeAll
     public static void startServer() throws IOException {
         // Κτίριο με 5 ανελκυστήρες και 30 ορόφους (0 έως 29)
-        CentralService service = new CentralService(new ElevatorRegistry(), Config.defaults());
+        CentralService service = new CentralService(new ElevatorRegistry(), Config.defaults(), new ElevatorClient());
         CentralServer server = new CentralServer(service);
         server.start();
-    }
 
-    // ================= Βοηθητικές μέθοδοι =================
+        // Ένας ψεύτικος ανελκυστήρας στη θύρα 9004: δέχεται κάθε εντολή /command με 200
+        HttpServer fakeElevator = HttpServer.create(new InetSocketAddress(9004), 0);
+        fakeElevator.createContext("/command", exchange -> {
+            byte[] ok = "{\"ok\":true}".getBytes();
+            exchange.sendResponseHeaders(200, ok.length);
+            exchange.getResponseBody().write(ok);
+            exchange.close();
+        });
+        fakeElevator.start();
+    }
 
     // Στέλνει GET και επιστρέφει την απάντηση
     private HttpResponse<String> get(String path) throws Exception {
@@ -64,8 +77,9 @@ public class CentralServerTest {
     }
 
     // Φτιάχνει το JSON της κατάστασης ενός ανελκυστήρα
+    // Όλοι έχουν τη διεύθυνση του ψεύτικου ανελκυστήρα (θύρα 9004), που λέει πάντα "OK".
     private String status(String id, int floor) {
-        return "{\"id\":\"" + id + "\",\"floor\":" + floor
+        return "{\"id\":\"" + id + "\",\"url\":\"http://localhost:9004\",\"floor\":" + floor
                 + ",\"direction\":\"IDLE\",\"state\":\"IDLE\",\"load\":0,\"capacity\":8}";
     }
 
