@@ -1,12 +1,11 @@
 package gr.aueb.elevators.evaluation.scenario;
-import java.util.List;
 /**
  * Ένα σενάριο λειτουργίας: όνομα και πίνακας επιβατών, ταξινομημένος κατά τον χρόνο που εμφανίζεται ο καθένας
  */
 public class Scenario {
     
-    public final String name;
-    public final PassengerRequest[] requests;
+    private final String name;
+    private final PassengerRequest[] requests;
 
     public Scenario(String name, PassengerRequest[] requests) {
         if (name == null || name.isBlank()) {
