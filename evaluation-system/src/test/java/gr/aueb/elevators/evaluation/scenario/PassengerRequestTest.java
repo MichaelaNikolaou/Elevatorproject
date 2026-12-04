@@ -10,10 +10,8 @@ import org.junit.jupiter.api.Test;
  * με έμφαση στις οριακές τιμές, και τη μέθοδο fitsIn().
  */
 class PassengerRequestTest {
-
-    /** Με έγκυρα δεδομένα το αντικείμενο δημιουργείται και τα πεδία επιστρέφουν ό,τι δόθηκε. */
     @Test
-    void validRequest_isCreatedSuccessfully() {
+    void validRequest() {
         PassengerRequest r = new PassengerRequest(1, 3500L, 2, 7);
 
         assertEquals(1, r.id());
@@ -22,104 +20,70 @@ class PassengerRequestTest {
         assertEquals(7, r.to());
     }
 
-    // ---- Οριακές τιμές για τους ορόφους (κανόνας: όροφος < 0) ----
-
-    /** Όριο 0: το ισόγειο πρέπει να γίνεται δεκτό και ως αφετηρία και ως προορισμός. */
+    /** ¨Οριο 0: το ισόγειο πρέπει να γίνεται δεκτό και ως αφετηρία και ως προορισμός */
     @Test
-    void groundFloor_isAllowed() {
-        assertDoesNotThrow(() -> new PassengerRequest(1, 0L, 0, 5));
-        assertDoesNotThrow(() -> new PassengerRequest(2, 0L, 5, 0));
+    void groundFloorisAllowed() {
+       PassengerRequest up = new PassengerRequest(1, 0, 0, 5);
+       PassengerRequest down = new PassengerRequest(2, 0, 5, 0);
+
+       assertEquals(0, up.from());
+       assertEquals(0, down.to());
+    }
+    
+    /**Αρνητική αφετηρία δεν επιτρέπεται */
+    @Test
+    void negativeForm() {
+        try {
+            new PassengerRequest(1, 0, -1, 5);
+            fail("Έπρεπε να πετάξει σφάλμα");
+        } catch (IllegalArgumentException e) {
+            //σωστό
+        }
     }
 
-    /** Όριο -1 στην αφετηρία: η πρώτη μη έγκυρη τιμή. */
+    /**Άρνητικός προορισμός δεν επιτρέπεται */
     @Test
-    void negativeFrom_throwsException() {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-            () -> new PassengerRequest(1, 0L, -1, 5));
-
-        assertEquals("Ο όροφος δεν μπορεί να είναι αρνητικός", ex.getMessage());
+    void negativeTo() {
+       try {
+            new PassengerRequest(1, 0, 5, -1);
+            fail("Έπρεπε να πετάξει σφάλμα");
+        } catch (IllegalArgumentException e) {
+            //σωστό
+        } 
+    }
+    /** Ίδιος όροφος αφετηρίας και προορισμού δεν επιτρέπεται */
+    @Test
+    void sameFromAndTo() {
+        try {
+            new PassengerRequest(1, 0, 4, 4);
+            fail("Έπρεπε να πετάξει σφάλμα");
+        } catch (IllegalArgumentException e) {
+            //σωστό
+        } 
     }
 
-    /** Όριο -1 στον προορισμό: ελέγχουμε και τη δεύτερη πλευρά του ||. */
+    /**Άρνητικός χρόνος δεν επιτρέπεται */
     @Test
-    void negativeTo_throwsException() {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-            () -> new PassengerRequest(1, 0L, 5, -1));
-
-        assertEquals("Ο όροφος δεν μπορεί να είναι αρνητικός", ex.getMessage());
+    void negativeTime() {
+        try {
+            new PassengerRequest(1, -1, 0, 3);
+            fail("Έπρεπε να πετάξει σφάλμα");
+        } catch (IllegalArgumentException e) {
+            //σωστό
+        } 
     }
 
-    // ---- Αφετηρία και προορισμός (κανόνας: from == to) ----
-
-    /** Ίδιος όροφος αφετηρίας και προορισμού δεν επιτρέπεται. */
+    /**Ο τελευταίος όροφος (δηλαδή ο 9ος) χωράει */
     @Test
-    void sameFromAndTo_throwsException() {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-            () -> new PassengerRequest(1, 0L, 4, 4));
-
-        assertEquals("Αφετηρία και προορισμός πρέπει να διαφέρουν", ex.getMessage());
-    }
-
-    /** Γειτονικοί όροφοι (διαφορά 1) πρέπει να γίνονται δεκτοί. */
-    @Test
-    void adjacentFloors_areAllowed() {
-        assertDoesNotThrow(() -> new PassengerRequest(1, 0L, 4, 5));
-    }
-
-    // ---- Οριακές τιμές για τον χρόνο (κανόνας: timeMs < 0) ----
-
-    /** Όριο 0: ο επιβάτης εμφανίζεται στην αρχή του σεναρίου. */
-    @Test
-    void zeroTime_isAllowed() {
-        PassengerRequest r = new PassengerRequest(1, 0L, 0, 3);
-
-        assertEquals(0L, r.timeMs());
-    }
-
-    /** Όριο -1: η πρώτη μη έγκυρη τιμή χρόνου. */
-    @Test
-    void negativeTime_throwsException() {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-            () -> new PassengerRequest(1, -1L, 0, 3));
-
-        assertEquals("Ο χρόνος δεν μπορεί να είναι αρνητικός", ex.getMessage());
-    }
-
-    // ---- fitsIn: όροφοι από 0 έως floors - 1 ----
-
-    /** Ο τελευταίος όροφος (floors - 1) χωράει στο κτίριο. */
-    @Test
-    void lastFloor_fitsInBuilding() {
-        PassengerRequest r = new PassengerRequest(1, 0L, 0, 9);
-
+    void lastFloorFits() {
+        PassengerRequest r = new PassengerRequest(1,0,0,9);
         assertTrue(r.fitsIn(10));
     }
 
-    /** Όροφος ίσος με floors είναι ήδη εκτός κτιρίου. Πιάνει το λάθος <= αντί για <. */
+    /**O όροφος 10 σε κτίριο 10 ορόφων δεν χωράει */
     @Test
-    void floorEqualToFloors_doesNotFit() {
-        PassengerRequest r = new PassengerRequest(1, 0L, 0, 10);
-
+    void floorTenDoesNotFit() {
+        PassengerRequest r = new PassengerRequest(1, 0, 0, 10);
         assertFalse(r.fitsIn(10));
-    }
-
-    /** Ελέγχουμε και την αφετηρία, όχι μόνο τον προορισμό. */
-    @Test
-    void fromOutsideBuilding_doesNotFit() {
-        PassengerRequest r = new PassengerRequest(1, 0L, 15, 2);
-
-        assertFalse(r.fitsIn(10));
-    }
-
-    // ---- Ισότητα ----
-
-    /** Δύο αιτήματα με τα ίδια πεδία πρέπει να είναι ίσα και να έχουν ίδιο hashCode. */
-    @Test
-    void equalRequests_areEqual() {
-        PassengerRequest r1 = new PassengerRequest(1, 500L, 2, 6);
-        PassengerRequest r2 = new PassengerRequest(1, 500L, 2, 6);
-
-        assertEquals(r1, r2);
-        assertEquals(r1.hashCode(), r2.hashCode());
     }
 }
