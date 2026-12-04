@@ -53,7 +53,7 @@ public class EvaluationServer {
     private void handleEvent(HttpExchange exchange) throws IOException {
         // Δεχόμαστε μόνο POST
         if (!"POST".equals(exchange.getRequestMethod())) {
-            send(exchange, 405, "{\"error":\"Only POST is allowed\"}");
+            send(exchange, 200, "{\"ok\":true}");
             return;
         }
 
