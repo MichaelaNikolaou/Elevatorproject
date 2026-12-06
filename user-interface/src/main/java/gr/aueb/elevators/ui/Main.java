@@ -1,53 +1,82 @@
 package gr.aueb.elevators.ui;
 
-import java.util.Scanner; 
+import java.util.Scanner;
 
+// Console user interface: the passenger types the floor where he is and
+// the floor where he wants to go, and the central controller answers.
+//
+// Usage: Main [centralUrl]   (default: http://localhost:8000)
 public class Main {
-    private static final int MAX_FLOOR = 29; // temporary, later from GET /config
+
+    private static final String DEFAULT_CENTRAL_URL = "http://localhost:8000";
 
     public static void main(String[] args) {
-        if (args.length < 1) {
-            System.out.println("Usage: <installation floor> [central url]");
-            return;
+        // The address of the central controller can be given as an argument.
+        String centralUrl = DEFAULT_CENTRAL_URL;
+        if (args.length > 0) {
+            centralUrl = args[0];
         }
-        int floor;
-        try {
-            floor = Integer.parseInt(args[0]);
-        } catch (NumberFormatException e) {
-            System.out.println("The installation floor must be a number.");
-            return;
-        }
-        String url = args.length > 1 ? args[1] : "http://localhost:8000";
-        
-        RequestClient client = new RequestClient(url);
-        try (Scanner in = new Scanner(System.in)) {   
+
+        RequestClient client = new RequestClient(centralUrl);
+        Scanner scanner = new Scanner(System.in);
+
+        System.out.println("Elevator requests. Central controller: " + centralUrl);
+        System.out.println("Type: <from> <to>   (for example: 0 5)");
+        System.out.println("Type q to quit.");
+
         while (true) {
-            System.out.print("Destination floor (or -1 to quit): ");
-            if (!in.hasNext()) {
+            System.out.print("> ");
+
+            // Ctrl+D closes the input: stop the program politely.
+            if (!scanner.hasNextLine()) {
+                System.out.println();
                 break;
             }
-            if (!in.hasNextInt()) {
-                System.out.println("Please enter a number.");
-                in.next();
+            String line = scanner.nextLine().trim();
+
+            if (line.isEmpty()) {
                 continue;
             }
-            int to = in.nextInt();
-            if (to == -1) {
+            if (line.equals("q")) {
                 break;
             }
-            if (to < 0 || to > MAX_FLOOR || to == floor) {
-                System.out.println("Floors must be between 0 and " + MAX_FLOOR
-                        + " and different from " + floor + ".");
+
+            // The line must have exactly two whole numbers.
+            String[] parts = line.split("\\s+");
+            if (parts.length != 2) {
+                System.out.println("Please type two floors, for example: 0 5");
                 continue;
             }
 
-            String answer = client.sendRequest(floor, to);
+            int from;
+            int to;
+            try {
+                from = Integer.parseInt(parts[0]);
+                to = Integer.parseInt(parts[1]);
+            } catch (NumberFormatException e) {
+                System.out.println("Floors must be whole numbers, for example: 0 5");
+                continue;
+            }
+
+            if (from < 0 || to < 0) {
+                System.out.println("Floors cannot be negative.");
+                continue;
+            }
+            if (from == to) {
+                System.out.println("The two floors must be different.");
+                continue;
+            }
+
+            // Send the request. The central controller checks the floors too.
+            String answer = client.sendRequest(from, to);
             if (answer == null) {
-                System.out.println("The central controller is not reachable.");
+                System.out.println("The central controller does not answer. Is it running?");
             } else {
-                System.out.println("Response: " + answer);
+                System.out.println("Answer: " + answer);
             }
         }
-        }
+        scanner.close();
+        System.out.println("Bye!");
     }
 }
+
