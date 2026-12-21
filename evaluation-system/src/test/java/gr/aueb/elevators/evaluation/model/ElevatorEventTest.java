@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Tεστ για την κλάση ElevatorEvent
  * Eλέγχουμε κάθε κανόνα του construction ξεχωριστά,
- * τόσο για έγκυρες όσο και για μία έγκυρες τιμές με έμφαση στις οριακές περιπτώσεις
+ * τόσο για έγκυρες όσο και για μη έγκυρες τιμές με έμφαση στις οριακές περιπτώσεις
  */
 class ElevatorEventTest {
     private static final EventType VALID_TYPE = EventType.values()[0];
@@ -51,7 +51,7 @@ class ElevatorEventTest {
     /** null: ελέγχουμε και το μήνυμα. Χρησιμοποιούμε contains γιατί το αρχικό μήνυμα έχει κενό στο τέλος. */
     @Test
     void nullElevator_throwsException() {
-        IllegalArgumentException ex =assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
             () -> new ElevatorEvent(null, VALID_TYPE, 1, 1000L));
 
         assertTrue(ex.getMessage().contains("Λείπει το γράμμα"));
