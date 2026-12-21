@@ -5,48 +5,54 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class EvaluatonServerTest {
+class EvaluationServerTest {
 
+    private static final ObjectMapper MAPPER = new ObjectMapper();
     private EvaluationServer server;
     private HttpClient client;
     private String baseUrl;
 
     @BeforeEach 
     void setUp() throws IOException {
-        int port = findFreePort();
-        server = new EvaluationServer(port);
+        //θύρα 0: ο server διαλέγει μόωος του ελεύθερη θύρα
+        server = new EvaluationServer(0);
         server.start();
         client = HttpClient.newHttpClient();
-        baseUrl = "http://localhost:" + port;
+        baseUrl = "http://localhost:" + server.getPort();
     }
 
     @AfterEach 
     void tearDown() {
-        server.stop();
+        if (server != null) {
+            server.stop();
+        }
     }
 
     // ---- βοηθητικές μέθοδοι ----
 
-    /** βρίσκει ένα ελεύθερο port ώστε τα tests να μη συγκρούονται */
-    private static int findFreePort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        }
+    // Φτιάχνει το JSON ενός ElevatorEvent με τον serializer του Jackson
+    private static String eventJson(String elevator, String type, int floor)
+            throws JsonProcessingException {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("elevator", elevator);
+        fields.put("type", type);
+        fields.put("floor", floor);
+        fields.put("timestamp", 1000);
+        return MAPPER.writeValueAsString(fields);
     }
 
-    /** φτιάχνει το JSON ενός ElevatorEvent. */
-    private static String eventJson(String elevator, String type, int floor) {
-       return "{\"elevator\":\"" + elevator + "\",\"type\":\"" + type
-        +"\",\"floor\":" + floor + ",\"timestamp\":1000}";
-    } 
 
     private HttpResponse<String> get(String path) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path)).GET().build();
@@ -64,7 +70,7 @@ class EvaluatonServerTest {
 
     /**  Το /status απαντά 200 με {"status" : "ok"}. */
     @Test 
-    void statusReturnOk() throws Exception {
+    void statusReturnsOk() throws Exception {
         HttpResponse<String> response = get("/status");
 
         assertEquals(200, response.statusCode());
@@ -78,6 +84,11 @@ class EvaluatonServerTest {
 
         assertEquals("application/json",
          response.headers().firstValue("Content-Type").orElse(""));
+    }
+
+    @Test
+    void portIsAssignedAfterStart() {
+        assertTrue(server.getPort() > 0);
     }
 
     // ---- POST /events: έγκυρα γεγονότα ----
@@ -101,10 +112,15 @@ class EvaluatonServerTest {
     /** Δεκτοί είναι όλοι οι τύποι γεγονότων του EventType. */
     @Test 
     void allEventTypesAreAccepted() throws Exception {
-        assertEquals(200, post("/events", eventJson("A", "ARRIVED", 1)).statusCode());
-        assertEquals(200, post("/events", eventJson("A", "DOORS_OPEN", 1)).statusCode());
-        assertEquals(200, post("/events", eventJson("A", "DOORS_CLOSED", 1)).statusCode());
-        
+        String[] types = {"ARRIVED", "DOORS_OPEN", "DOORS_CLOSED"};
+
+        for (String type : types) {
+            HttpResponse<String> response = post("/events", eventJson("A", type, 1));
+
+            assertEquals(200, response.statusCode());
+            assertEquals("{\"received\":true}", response.body());
+        }
+
         assertEquals(3, server.getEventCount());
     }
 
@@ -114,11 +130,12 @@ class EvaluatonServerTest {
         HttpResponse<String> response = post("/events", eventJson("A", "ARRIVED", 0));
 
         assertEquals(200, response.statusCode());
+        assertEquals(1, server.getEventCount());
     }
 
     /** Πολλά γεγονότα μετριούνται σωστά */
     @Test 
-    void mutipleEventsAreCounted() throws Exception {
+    void multipleEventsAreCounted() throws Exception {
         post("/events", eventJson("A", "ARRIVED", 1));
         post("/events", eventJson("B", "DOORS_OPEN", 2));
         post("/events", eventJson("A", "DOORS_CLOSED", 1));
@@ -140,7 +157,7 @@ class EvaluatonServerTest {
 
     /** Κενό σώμα: 400 */
     @Test 
-    void emptyBodyReturn400() throws Exception {
+    void emptyBodyReturns400() throws Exception {
         HttpResponse<String> response = post("/events", "");
 
         assertEquals(400, response.statusCode());
@@ -196,7 +213,7 @@ class EvaluatonServerTest {
 
     /** Ένα άκυρο γεγονός δεν επηρεάζει το μέτρημα των έγκυρων. */
     @Test 
-    void invalidEventDeosNotAffectCountOfValidOnes() throws Exception {
+    void invalidEventDoesNotAffectCountOfValidOnes() throws Exception {
         post("/events", eventJson("A", "ARRIVED", 1));
         post("/events", "this is not json");
         post("/events", eventJson("A", "DOORS_OPEN", 1));
