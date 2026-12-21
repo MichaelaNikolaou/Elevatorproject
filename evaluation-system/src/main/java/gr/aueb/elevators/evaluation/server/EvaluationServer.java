@@ -6,9 +6,11 @@ import com.sun.net.httpserver.HttpServer;
 import gr.aueb.elevators.evaluation.model.ElevatorEvent;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Ο REST server του συστήματος αξιολόγησης.
@@ -20,7 +22,7 @@ public class EvaluationServer {
     private final int port;
     private final ObjectMapper mapper = new ObjectMapper();
     private HttpServer server;
-    private int eventCount = 0; // πόσα γεγονότα έχουμε δεχτεί
+    private final AtomicInteger eventCount = new AtomicInteger(0);
 
     public EvaluationServer(int port) {
         this.port = port;
@@ -31,7 +33,7 @@ public class EvaluationServer {
         server.createContext("/status", this::handleStatus);
         server.createContext("/events", this::handleEvent);
         server.start();
-        System.out.println("Evaluation System listening on port " + port);
+        System.out.println("Evaluation System listening on port " + getPort());
     }
 
     public void stop() {
@@ -40,8 +42,13 @@ public class EvaluationServer {
         }
     }
 
+    // Η πραγματική θύρα(χρήσιμη όταν ο server ξεκινά με port 0)
+    public int getPort() {
+        return server != null ? server.getAddress().getPort() : port;
+    }
+
     public int getEventCount() {
-        return eventCount;
+        return eventCount.get();
     }
 
     //---- endpoints ----
@@ -57,16 +64,16 @@ public class EvaluationServer {
             return;
         }
 
-        try {
+        try (InputStream in = exchange.getRequestBody()) {
             // Διαβάζουμε το σώμα του μηνύματος
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
 
             //JSON -> Java με το Jackson
             ElevatorEvent event = mapper.readValue(body, ElevatorEvent.class);
-            eventCount++;
+            int count = eventCount.incrementAndGet();
 
-            System.out.println("Γεγονός #" + eventCount + ": ανελκυστήρας" + event.elevator()
-             + " " + event.type() + "στον όροφο" + event.floor());
+            System.out.println("Γεγονός #" + eventCount + ": ανελκυστήρας " + event.elevator()
+             + " " + event.type() + " στον όροφο " + event.floor());
 
              send(exchange, 200, "{\"received\":true}");
         } catch (Exception e) {
