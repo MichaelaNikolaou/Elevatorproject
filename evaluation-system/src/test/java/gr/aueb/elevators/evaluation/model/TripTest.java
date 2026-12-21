@@ -180,4 +180,52 @@ class TripTest {
         assertTrue(text.contains("null"));
         assertTrue(text.contains("-1"));
     }
+
+    // ---- μη έγκυρες μεταβάσεις και όρια ----
+    //σημείωση: η κλάση Trip δεν επικυρώνει τις μεταβάσεις, δηλαδή δέχεται
+    //οποιονδήποτε χρόνο. Τα τεστ τεκμηριώνουν αυτή την τωρινή συμπεριφορά.
+
+    /** Το arrived() πριν το pickedUp(): η άφιξη καταγράφεται, η διαδρομή όμως δεν υπολογίζεται. */
+    @Test
+    void arrivedBeforePickedUpLeavesTravelTimeUnknown() {
+        trip.arrived(8000);
+
+        assertEquals(8000, trip.getArrivalTime());
+        assertEquals(-1, trip.travelTime());
+        assertTrue(trip.isCompleted());
+    }
+
+    /** άφιξη πριν το pickup (χρονικά): ο χρόνος διαδρομής βγαίνει αρνητικός. */
+    @Test
+    void arrivalTimeBeforePickupTimeGivesNegativeTravelTime() {
+        trip.pickedUp(5000);
+        trip.arrived(4000);
+
+        assertEquals(-1000, trip.travelTime());
+    }
+
+    /** Pickup πριν το αίτημα (χρονικά): ο χρόνος αναμονής βγαίνει αρνητικός. */
+    @Test
+    void pickupBeforeRequestTimeGivesNegativeWaitTime() {
+        trip.pickedUp(500);
+
+        assertEquals(-500, trip.waitTime());
+    }
+
+    /** Όριο: άφιξη την ίδια στιγμή με το pickup δίνει διαδρομή 0. */
+    @Test
+    void travelTimeIsZeroWhenArrivedAtPickupTime() {
+        trip.pickedUp(3000);
+        trip.arrived(3000);
+
+        assertEquals(0, trip.travelTime());
+    }
+
+    /** Όριο: άφιξη την ίδια στιγμή με το αίτημα δίνει συνολικό χρόνο 0. */
+    @Test
+    void totalTimeIsZeroWhenArrivedAtRequestTime() {
+        trip.arrived(1000);
+
+        assertEquals(0, trip.totalTime());
+    }
 }
