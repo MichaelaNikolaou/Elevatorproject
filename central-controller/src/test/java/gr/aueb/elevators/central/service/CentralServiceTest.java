@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import gr.aueb.elevators.central.client.ElevatorClient;
@@ -16,37 +17,56 @@ import gr.aueb.elevators.central.registry.ElevatorRegistry;
 // Κλάση test για την CentralService
 public class CentralServiceTest {
 
-    // Ψεύτικος ElevatorClient: ΔΕΝ στέλνει τίποτα στο δίκτυο.
-    // Απαντάει "OK" σε όλους, εκτός από τα γράμματα που βάζουμε στο refuse.
+    private static final int ELEVATORS = 4;
+    private static final int FLOORS = 10;                 // floors 0 to 9
+    private static final int CAPACITY = 8;
+    private static final String STRATEGY = "nearest";
+    private static final String URL = "http://localhost";
+    
+// Fake ElevatorClient: sends nothing over the network.
+    // It answers "OK" to every elevator except the letters in refuse,
+    // and keeps in attempts every elevator it was asked to send to, in order.
     private static class FakeClient extends ElevatorClient {
-        String refuse = "";      // π.χ. "AB" σημαίνει ότι οι A και B αρνούνται
-        String lastSentTo = "";  // σε ποιον στάλθηκε η τελευταία εντολή
-        int lastRequestId = 0;   // ποιος αριθμός αιτήματος στάλθηκε
+        String refuse = "";      // e.g. "AB" means A and B refuse
+        String attempts = "";    // e.g. "AB" means it tried A first, then B
+        int lastRequestId = 0;
 
         @Override
         public boolean send(ElevatorStatus elevator, int requestId, int from, int to) {
-            lastSentTo = elevator.getId();
+            attempts = attempts + elevator.getId();
             lastRequestId = requestId;
             return !refuse.contains(elevator.getId());
         }
     }
 
-    // Κτίριο με 4 ανελκυστήρες και 10 ορόφους (0 έως 9)
-    private Config config = new Config(4, 10, "nearest");
-    private ElevatorRegistry registry = new ElevatorRegistry();
-    private FakeClient client = new FakeClient();
+    private Config config;
+    private ElevatorRegistry registry;
+    private FakeClient client;
+    private CentralService service;
 
-    // Το αντικείμενο που ελέγχουμε, με τον ψεύτικο client
-    private CentralService service = new CentralService(registry, config, client);
+    // Runs before EACH test, so every test starts with new, empty objects
+    @BeforeEach
+    public void setUp() {
+        config = new Config(ELEVATORS, FLOORS, STRATEGY);
+        registry = new ElevatorRegistry();
+        client = new FakeClient();
+        service = new CentralService(registry, config, client);
+    }
 
-    // Βοηθητική μέθοδος: φτιάχνει έναν ανελκυστήρα με γράμμα, όροφο, άτομα και χωρητικότητα
-    private ElevatorStatus elevator(String id, int floor, int load, int capacity) {
-        ElevatorStatus e = new ElevatorStatus(id, "http://localhost", floor, capacity);
+    // An empty elevator on the given floor
+    private ElevatorStatus elevator(String id, int floor) {
+        return elevatorWithLoad(id, floor, 0);
+    }
+
+    // An elevator on the given floor with the given number of people inside
+    private ElevatorStatus elevatorWithLoad(String id, int floor, int load) {
+        ElevatorStatus e = new ElevatorStatus(id, URL, floor, CAPACITY);
         e.setLoad(load);
         return e;
     }
 
-    // Τεστ 1: τα αιτήματα παίρνουν αριθμούς 1, 2, 3 με τη σειρά
+    // ================= submitRequest =================
+
     @Test
     public void requestIdsStartFromOneAndIncrease() {
         assertEquals(1, service.submitRequest(new TripRequest(0, 5)));
@@ -54,115 +74,128 @@ public class CentralServiceTest {
         assertEquals(3, service.submitRequest(new TripRequest(9, 0)));
     }
 
-    // Τεστ 2: όροφος που δεν υπάρχει στο κτίριο δίνει εξαίρεση
     @Test
     public void submitRequestRejectsFloorOutsideBuilding() {
         assertThrows(IllegalArgumentException.class,
-                () -> service.submitRequest(new TripRequest(2, 10)));
+                () -> service.submitRequest(new TripRequest(2, FLOORS)));
     }
 
-    // Τεστ 3: αν δεν υπάρχει αίτημα (null), δίνει εξαίρεση
     @Test
     public void submitRequestRejectsNull() {
         assertThrows(IllegalArgumentException.class,
                 () -> service.submitRequest(null));
     }
 
-    // Τεστ 4: ένα λάθος αίτημα δεν "τρώει" αριθμό
     @Test
     public void wrongRequestDoesNotUseAnId() {
         assertEquals(1, service.submitRequest(new TripRequest(0, 5)));
         assertThrows(IllegalArgumentException.class,
-                () -> service.submitRequest(new TripRequest(0, 50)));
+                () -> service.submitRequest(new TripRequest(0, FLOORS + 40)));
         assertEquals(2, service.submitRequest(new TripRequest(1, 4)));
     }
 
-    // Τεστ 5: η εντολή πηγαίνει στον πιο κοντινό, με τον σωστό αριθμό αιτήματος
+    // ================= assignElevator =================
+
     @Test
     public void commandGoesToNearestElevator() {
-        service.reportStatus(elevator("A", 9, 0, 8));
-        service.reportStatus(elevator("B", 3, 0, 8));
-        service.reportStatus(elevator("C", 0, 0, 8));
+        service.reportStatus(elevator("A", 9));
+        service.reportStatus(elevator("B", 3));
+        service.reportStatus(elevator("C", 0));
 
         String chosen = service.assignElevator(new TripRequest(4, 8), 7);
 
         assertEquals("B", chosen);
-        assertEquals("B", client.lastSentTo);
+        assertEquals("B", client.attempts);     // only B was tried
         assertEquals(7, client.lastRequestId);
     }
 
-    // Τεστ 6: ο γεμάτος ανελκυστήρας προσπερνιέται
+    @Test
+    public void tieKeepsFirstElevator() {
+        // A and B are both 2 floors away from floor 4
+        service.reportStatus(elevator("A", 2));
+        service.reportStatus(elevator("B", 6));
+
+        assertEquals("A", service.assignElevator(new TripRequest(4, 8), 1));
+        assertEquals("A", client.attempts);
+    }
+
     @Test
     public void fullElevatorIsSkipped() {
-        service.reportStatus(elevator("A", 4, 8, 8));   // γεμάτος
-        service.reportStatus(elevator("B", 7, 1, 8));
+        service.reportStatus(elevatorWithLoad("A", 4, CAPACITY));       // load == capacity
+        service.reportStatus(elevator("B", 7));
 
         assertEquals("B", service.assignElevator(new TripRequest(4, 8), 1));
+        assertEquals("B", client.attempts);     // A was never tried
     }
 
-    // Τεστ 7: αν ο πιο κοντινός αρνηθεί, η εντολή πηγαίνει στον επόμενο
+    @Test
+    public void elevatorWithOneFreePlaceIsChosen() {
+        service.reportStatus(elevatorWithLoad("A", 4, CAPACITY - 1));   // one place left
+        service.reportStatus(elevator("B", 7));
+
+        assertEquals("A", service.assignElevator(new TripRequest(4, 8), 1));
+    }
+
     @Test
     public void refusedElevatorIsReplacedByNextNearest() {
-        service.reportStatus(elevator("A", 4, 0, 8));   // ο πιο κοντινός
-        service.reportStatus(elevator("B", 6, 0, 8));   // ο δεύτερος
-        service.reportStatus(elevator("C", 9, 0, 8));   // ο τρίτος
-
-        client.refuse = "A";   // ο A λέει "όχι"
+        service.reportStatus(elevator("A", 4));
+        service.reportStatus(elevator("B", 6));
+        service.reportStatus(elevator("C", 9));
+        client.refuse = "A";
 
         assertEquals("B", service.assignElevator(new TripRequest(4, 8), 1));
+        assertEquals("AB", client.attempts);    // first A (refused), then B
     }
 
-    // Τεστ 8: αν αρνηθούν οι δύο πρώτοι, πηγαίνει στον τρίτο
     @Test
     public void twoRefusalsGoToThirdElevator() {
-        service.reportStatus(elevator("A", 4, 0, 8));
-        service.reportStatus(elevator("B", 6, 0, 8));
-        service.reportStatus(elevator("C", 9, 0, 8));
-
+        service.reportStatus(elevator("A", 4));
+        service.reportStatus(elevator("B", 6));
+        service.reportStatus(elevator("C", 9));
         client.refuse = "AB";
 
         assertEquals("C", service.assignElevator(new TripRequest(4, 8), 1));
+        assertEquals("ABC", client.attempts);
     }
 
-    // Τεστ 9: αν αρνηθούν όλοι, δίνει εξαίρεση
     @Test
     public void allRefuseThrows() {
-        service.reportStatus(elevator("A", 4, 0, 8));
-        service.reportStatus(elevator("B", 6, 0, 8));
-
+        service.reportStatus(elevator("A", 4));
+        service.reportStatus(elevator("B", 6));
         client.refuse = "AB";
 
         assertThrows(IllegalStateException.class,
                 () -> service.assignElevator(new TripRequest(4, 8), 1));
+        assertEquals("AB", client.attempts);    // both were tried before giving up
     }
 
-    // Τεστ 10: αν δεν έχει αναφερθεί κανένας ανελκυστήρας, δίνει εξαίρεση
     @Test
     public void noElevatorsThrows() {
         assertThrows(IllegalStateException.class,
                 () -> service.assignElevator(new TripRequest(4, 8), 1));
+        assertEquals("", client.attempts);      // nobody was tried
     }
 
-    // Τεστ 11: αν όλοι είναι γεμάτοι, δίνει εξαίρεση
     @Test
     public void allFullThrows() {
-        service.reportStatus(elevator("A", 2, 8, 8));
-        service.reportStatus(elevator("B", 6, 10, 10));
+        service.reportStatus(elevatorWithLoad("A", 2, CAPACITY));
+        service.reportStatus(elevatorWithLoad("B", 6, CAPACITY));
 
         assertThrows(IllegalStateException.class,
                 () -> service.assignElevator(new TripRequest(4, 8), 1));
+        assertEquals("", client.attempts);
     }
 
-    // Τεστ 12: στην αρχή δεν υπάρχει κανένας ανελκυστήρας
+    // ================= reportStatus / getElevators =================
+
     @Test
     public void noElevatorsAtStart() {
         assertEquals(0, service.getElevators().length);
     }
 
-    // Τεστ 13: σωστή κατάσταση αποθηκεύεται και φαίνεται στη getElevators
     @Test
     public void reportStatusSavesElevator() {
-        service.reportStatus(elevator("C", 5, 0, 8));
+        service.reportStatus(elevator("C", 5));
 
         ElevatorStatus[] elevators = service.getElevators();
 
@@ -171,11 +204,10 @@ public class CentralServiceTest {
         assertEquals(5, elevators[0].getFloor());
     }
 
-    // Τεστ 14: νέα αναφορά του ίδιου ανελκυστήρα αντικαθιστά την παλιά
     @Test
     public void newReportReplacesOldOne() {
-        service.reportStatus(elevator("A", 2, 0, 8));
-        service.reportStatus(elevator("A", 6, 0, 8));
+        service.reportStatus(elevator("A", 2));
+        service.reportStatus(elevator("A", 6));
 
         ElevatorStatus[] elevators = service.getElevators();
 
@@ -183,65 +215,62 @@ public class CentralServiceTest {
         assertEquals(6, elevators[0].getFloor());
     }
 
-    // Τεστ 15: λάθος γράμματα δίνουν εξαίρεση και δεν αποθηκεύονται
     @Test
     public void reportStatusRejectsWrongId() {
         assertThrows(IllegalArgumentException.class,
-                () -> service.reportStatus(elevator("Z", 0, 0, 8)));
+                () -> service.reportStatus(elevator("Z", 0)));
         assertThrows(IllegalArgumentException.class,
-                () -> service.reportStatus(elevator("AB", 0, 0, 8)));
+                () -> service.reportStatus(elevator("AB", 0)));
         assertThrows(IllegalArgumentException.class,
-                () -> service.reportStatus(elevator("", 0, 0, 8)));
+                () -> service.reportStatus(elevator("", 0)));
         assertThrows(IllegalArgumentException.class,
-                () -> service.reportStatus(elevator(null, 0, 0, 8)));
+                () -> service.reportStatus(elevator(null, 0)));
 
         assertEquals(0, service.getElevators().length);
     }
 
-    // Τεστ 16: αν δεν υπάρχει κατάσταση (null), δίνει εξαίρεση
     @Test
     public void reportStatusRejectsNull() {
         assertThrows(IllegalArgumentException.class,
                 () -> service.reportStatus(null));
     }
 
-    // Τεστ 17: ανελκυστήρας που μόλις έστειλε κατάσταση είναι ζωντανός
+    // ================= isAlive =================
+
     @Test
     public void elevatorIsAliveAfterReport() {
-        service.reportStatus(elevator("A", 0, 0, 8));
+        service.reportStatus(elevator("A", 0));
 
         assertTrue(service.isAlive("A"));
     }
 
-    // Τεστ 18: ανελκυστήρας που δεν έχει στείλει ποτέ κατάσταση δεν είναι ζωντανός
     @Test
     public void elevatorThatNeverReportedIsNotAlive() {
-        service.reportStatus(elevator("A", 0, 0, 8));
+        service.reportStatus(elevator("A", 0));
 
         assertFalse(service.isAlive("B"));
     }
 
     // ================= getConfig / setConfig =================
 
-    // Τεστ 19: η getConfig επιστρέφει τις αρχικές ρυθμίσεις
     @Test
     public void getConfigReturnsStartingConfig() {
         assertEquals(config, service.getConfig());
     }
 
-    // Τεστ 20: μετά την αλλαγή ρυθμίσεων, ο έλεγχος ορόφων χρησιμοποιεί τις νέες
     @Test
     public void submitRequestUsesNewConfig() {
-        // Με 10 ορόφους ο 20 δεν υπάρχει
-        assertThrows(IllegalArgumentException.class,
-                () -> service.submitRequest(new TripRequest(0, 20)));
+        int newFloors = 30;
+        int floorOnlyInNewBuilding = 20;
 
-        // Με 30 ορόφους υπάρχει
-        service.setConfig(new Config(4, 30, "nearest"));
-        assertEquals(1, service.submitRequest(new TripRequest(0, 20)));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.submitRequest(new TripRequest(0, floorOnlyInNewBuilding)));
+
+        service.setConfig(new Config(ELEVATORS, newFloors, STRATEGY));
+
+        assertEquals(1, service.submitRequest(new TripRequest(0, floorOnlyInNewBuilding)));
     }
 
-    // Τεστ 21: αν δεν υπάρχουν ρυθμίσεις (null), δίνει εξαίρεση
     @Test
     public void setConfigRejectsNull() {
         assertThrows(IllegalArgumentException.class,
