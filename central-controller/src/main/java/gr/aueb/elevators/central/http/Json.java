@@ -50,7 +50,8 @@ public class Json {
             throw new IllegalArgumentException("invalid config");
         }
     }
-        // Text -> new Config for PUT /config. Only the fields that are in the text change,
+    
+    // Text -> new Config for PUT /config. Only the fields that are in the text change,
     // the others keep the value they have in "current". e.g. {"floors":50}
     public Config parseConfigUpdate(String text, Config current) {
         try {
@@ -109,5 +110,16 @@ public class Json {
         } catch (Exception e) {
             throw new IllegalArgumentException("cannot write elevators");
         }
+    }
+    
+    //minima lathous se morfi json
+    public String errorToJson(String message) {
+    try {
+        ObjectNode node = mapper.createObjectNode();
+        node.put("error", message);
+        return mapper.writeValueAsString(node);
+    } catch (Exception e) {
+        return "{\"error\":\"internal error\"}";
+    }
     }
 }
