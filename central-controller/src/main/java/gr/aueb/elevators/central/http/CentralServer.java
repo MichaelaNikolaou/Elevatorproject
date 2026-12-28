@@ -28,7 +28,7 @@ public class CentralServer implements HttpHandler {
 
     //ξεκινάει ο server στη θύρα 8000
     public void start(int port) throws IOException {
-        server = HttpServer.create(new InetSocketAddress(8000), 0);
+        server = HttpServer.create(new InetSocketAddress(port), 0);
         server.createContext("/", this);   // όλα τα μηνύματα πάνε στη handle
         server.start();
         System.out.println("Central controller started on port:" + getPort());
@@ -64,7 +64,7 @@ public class CentralServer implements HttpHandler {
             } else if (isStatusPath(path) && method.equals("POST")) {
                 elevatorStatus(exchange, path);
             } else {
-                send(exchange, 405, json.errorToJson("wrong adress or method"));
+                send(exchange, 405, json.errorToJson("wrong address or method"));
             }
         } catch (IllegalArgumentException e) {
             // λάθος δεδομένα
@@ -144,7 +144,7 @@ public class CentralServer implements HttpHandler {
     //διαβάζει το κείμενο με το οποίο ήρθε το μήνυμα
     private String readBody(HttpExchange exchange) throws IOException {
         try (InputStream in = exchange.getRequestBody()) {
-        return new String(exchange.getRequestBody().readAllBytes(), "UTF-8");
+        return new String(in.readAllBytes(), "UTF-8");
         }
     }
 
