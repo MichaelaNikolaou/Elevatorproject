@@ -1,6 +1,7 @@
 package gr.aueb.elevators.central.http;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 
@@ -17,19 +18,31 @@ import gr.aueb.elevators.central.service.CentralService;
 //το μετατρέπει σε μηνύματα τύπου Json
 public class CentralServer implements HttpHandler {
 
-    private CentralService service;
-    private Json json = new Json();
+    private final CentralService service;
+    private final Json json = new Json();
+    private HttpServer server;
 
     public CentralServer(CentralService service) {
         this.service = service;
     }
 
     //ξεκινάει ο server στη θύρα 8000
-    public void start() throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress(8000), 0);
+    public void start(int port) throws IOException {
+        server = HttpServer.create(new InetSocketAddress(8000), 0);
         server.createContext("/", this);   // όλα τα μηνύματα πάνε στη handle
         server.start();
-        System.out.println("Central controller started on port 8000");
+        System.out.println("Central controller started on port:" + getPort());
+    }
+
+    public int getPort() {                              
+        return server.getAddress().getPort();   
+    }   
+
+    //σταματάει τον server
+     public void stop() {      
+        if (server != null) {                          
+            server.stop(0);                        
+        }                                                     
     }
 
     //καλείται για κάθε μήνυμα που φτάνει και ελέγχει το είδος του μηνύματος 
@@ -48,22 +61,31 @@ public class CentralServer implements HttpHandler {
                 changeConfig(exchange);
             } else if (path.equals("/elevators") && method.equals("GET")) {
                 getElevators(exchange);
-            } else if (path.startsWith("/elevators/") && method.equals("POST")) {
+            } else if (isStatusPath(path) && method.equals("POST")) {
                 elevatorStatus(exchange, path);
             } else {
-                send(exchange, 405, "{\"error\":\"wrong address or method\"}");
+                send(exchange, 405, json.errorToJson("wrong adress or method"));
             }
         } catch (IllegalArgumentException e) {
             // λάθος δεδομένα
-            send(exchange, 400, "{\"error\":\"" + e.getMessage() + "\"}");
+            send(exchange, 400, json.errorToJson(e.getMessage()));
         } catch (IllegalStateException e) {
             // κανένας ανελκυστήρας διαθέσιμος
-            send(exchange, 503, "{\"error\":\"" + e.getMessage() + "\"}");
+            send(exchange, 503, json.errorToJson(e.getMessage()));
+            
         } catch (Exception e) {
             // κάτι άλλο πήγε στραβά
-            send(exchange, 500, "{\"error\":\"internal error\"}");
+            send(exchange, 500, json.errorToJson(e.getMessage()));
         }
     }
+
+    //ελέγχει ότι η διεύθυνση είναι ακριβώς /elevators/X/status με βάση αυτό που ζητάει το review
+    private boolean isStatusPath(String path) {     
+        String[] parts = path.split("/");         
+        return parts.length == 4                             
+                && parts[1].equals("elevators")                
+                && parts[3].equals("status");                  
+    }                                                                         
 
      // επιβάτης ζητάει ανελκυστήρα
      // POST /request
@@ -121,7 +143,9 @@ public class CentralServer implements HttpHandler {
 
     //διαβάζει το κείμενο με το οποίο ήρθε το μήνυμα
     private String readBody(HttpExchange exchange) throws IOException {
+        try (InputStream in = exchange.getRequestBody()) {
         return new String(exchange.getRequestBody().readAllBytes(), "UTF-8");
+        }
     }
 
     //στέλει απάντηση κωδικό και μήνυμα Json
@@ -129,8 +153,8 @@ public class CentralServer implements HttpHandler {
         byte[] bytes = text.getBytes("UTF-8");         //το κείμενο μετατρέπεται σε bytes
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         exchange.sendResponseHeaders(code, bytes.length);
-        OutputStream out = exchange.getResponseBody();
-        out.write(bytes);                   //γράφει τα bytes που χρησιμοποιήθηκαν 
-        out.close();                        //κλείνει τον αγωγό 
+        try (OutputStream out = exchange.getResponseBody()) {   //κλείνει πάντα τον αγωγό στο τέλος
+            out.write(bytes);                                    //γράφει τα bytes
+        }
     }
 }
